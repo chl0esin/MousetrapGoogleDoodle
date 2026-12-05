@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Doodle</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #ffffff;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;       /* doodle on top, search bar underneath */
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding-bottom: 8vh;          /* lifts the whole group up a bit; raise it to move everything higher */
+  }
+
+  /* Change --doodle-width to resize everything at once.
+     816px = 3x the homepage logo size (272px). */
+  .doodle {
+    --doodle-width: 816px;
+    position: relative;
+    width: var(--doodle-width);
+  }
+
+  /* Base image sets the size of the container */
+  .doodle .base {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Every layer sits exactly on top of google.PNG */
+  .doodle .layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* slam.PNG: top layer, shown only at the moment of impact */
+  #slam {
+    display: none;
+    z-index: 50;
+  }
+
+  /* lurking.PNG: hidden until the toy has landed and jumped (always visible in C mode so you can see it) */
+  #lurking { visibility: hidden; }
+  body.editing #lurking { visibility: visible !important; }
+
+  /* ToyStatic: positioned in % of the doodle, so it scales with everything else.
+     Edit mode (press C) writes these three values for you. */
+  #toystatic {
+    position: absolute;
+    left: 3.61%;
+    top: 50.58%;
+    width: 20%;
+    height: auto;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+  }
+
+  /* glow.png: sits right behind ToyStatic (it comes before it in the page, so it's underneath).
+     Position is set by GLOW in the script (edit it in C mode, "Glow" tab). */
+  #glow {
+    position: absolute;
+    height: auto;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    transition: opacity 250ms ease;
+  }
+
+  /* hold.png: pops up when the toy is released too early, then fades out.
+     Position / size is set by HOLD_POS in the script (edit it in C mode, "Hold pic" tab). */
+  #holdpic {
+    position: absolute;
+    height: auto;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    transition: opacity 700ms ease;   /* the fade-out */
+    z-index: 60;
+  }
+  /* Pop-in: grows out of the toy (the script sets transform-origin to the toy's centre) */
+  #holdpic.show {
+    opacity: 1;
+    animation: holdPop 150ms ease-out;   /* quick fade-in */
+  }
+  @keyframes holdPop {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  body.editing #holdpic {
+    display: block;
+    opacity: 0.6 !important;
+    transform: none !important;
+    pointer-events: auto;
+    cursor: move;
+    outline: 2px dashed #ff5722;
+    touch-action: none;
+  }
+  body.editing #holdpic.selected { outline: 2px solid #e91e63; }
+
+  /* toy.gif is created on press and placed at the same spot as ToyStatic */
+  #toygif {
+    position: absolute;
+    height: auto;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Edit-mode preview of where toy.gif will stop (hidden in normal mode) */
+  #toyend {
+    display: none;
+    position: absolute;
+    height: auto;
+    opacity: 0.65;
+    user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+  }
+
+  /* mousewalk.gif / mouseview.PNG / mouse.PNG / mouselook.PNG / mouserun.gif: created by the script, one at a time */
+  .mouseel {
+    position: absolute;
+    height: auto;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Edit-mode previews of where mousewalk.gif starts and ends (hidden in normal mode) */
+  #wstart, #wend, #rend {
+    display: none;
+    position: absolute;
+    height: auto;
+    opacity: 0.65;
+    user-select: none;
+    -webkit-user-drag: none;
+    touch-action: none;
+  }
+
+  /* ---------- Edit mode ---------- */
+  body.editing { cursor: crosshair; }
+  body.editing .doodle { outline: 1px dashed rgba(0, 120, 255, 0.5); }
+  body.editing #glow {
+    display: block;
+    pointer-events: auto;
+    cursor: move;
+    outline: 2px dashed #9c27b0;
+    touch-action: none;
+  }
+  body.editing #toystatic,
+  body.editing #toyend,
+  body.editing #wstart,
+  body.editing #wend,
+  body.editing #rend {
+    display: block;
+    cursor: move;
+    outline: 2px dashed #2196f3;       /* not selected */
+  }
+  body.editing #wend { outline-color: #4caf50; }
+  body.editing #rend { outline-color: #ff9800; }
+  body.editing #toystatic { visibility: visible !important; }
+  body.editing #glow.selected,
+  body.editing #toystatic.selected,
+  body.editing #toyend.selected,
+  body.editing #wstart.selected,
+  body.editing #wend.selected,
+  body.editing #rend.selected {
+    outline: 2px solid #e91e63;        /* selected */
+  }
+
+  #pivotDot {
+    display: none;
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: rgba(0, 200, 255, 0.85);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #0097c7;
+    pointer-events: none;
+  }
+  body.editing #pivotDot { display: block; }
+
+  #editor {
+    display: none;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    width: 330px;
+    padding: 12px 14px;
+    background: rgba(20, 20, 24, 0.94);
+    color: #fff;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    border-radius: 8px;
+    z-index: 9999;
+    box-shadow: 0 4px 16px rgba(0,0,0,.3);
+  }
+  body.editing #editor { display: block; }
+  #editor h3 { margin: 0 0 6px; font-size: 13px; color: #ff80ab; }
+  #editor .row { display: flex; justify-content: space-between; }
+  #editor .hint { color: #aaa; margin: 8px 0; font-size: 11px; }
+  #editor .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  #editor .shiftrow { align-items: center; gap: 10px; margin-top: 6px; }
+  #editor .shiftrow input { flex: 1; min-width: 90px; }
+  #editor pre {
+    margin: 8px 0;
+    padding: 8px;
+    background: #000;
+    border-radius: 4px;
+    white-space: pre-wrap;
+    color: #9fe;
+  }
+  #editor button {
+    padding: 6px;
+    border: 0;
+    border-radius: 4px;
+    background: #444;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  #editor .tabs button { flex: 1 1 45%; }
+  #editor .tabs button.active { background: #e91e63; }
+  #editor button#copyBtn { width: 100%; background: #e91e63; }
+  #editor button:hover { filter: brightness(1.2); }
+
+  /* ---- Note viewer: tint + blur over the whole page, 3D model in the middle ---- */
+  #viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(45, 12, 80, 0.55);        /* dark purple tint, not full opacity */
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);                /* blurs everything behind it */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 250ms ease, visibility 0s linear 250ms;
+  }
+  #viewer.open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 250ms ease;
+  }
+  #viewer model-viewer {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: min(70vw, 70vh);
+    height: min(70vw, 70vh);
+    transform: translate(-50%, -50%);
+    background: transparent;
+    --poster-color: transparent;
+    outline: none;
+  }
+  /* Click any corner to leave */
+  #viewer .corner {
+    position: absolute;
+    width: 16vmin;
+    height: 16vmin;
+    cursor: pointer;
+  }
+  #viewer .corner.tl { left: 0;  top: 0; }
+  #viewer .corner.tr { right: 0; top: 0; }
+  #viewer .corner.bl { left: 0;  bottom: 0; }
+  #viewer .corner.br { right: 0; bottom: 0; }
+  /* ---- Search bar under the doodle ---- */
+  #searchbar {
+    --search-width: 700px;        /* change this to make the bar wider / narrower */
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    width: min(var(--search-width), 92vw);
+    height: 56px;
+    margin-top: 28px;             /* gap between the doodle and the search bar; raise it for more space */
+    padding: 0 8px 0 22px;
+    background: #fff;
+    border: 1px solid #dfe1e5;
+    border-radius: 999px;
+    box-shadow: 0 1px 6px rgba(32, 33, 36, 0.22);
+    font-family: "Google Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
+    cursor: text;
+  }
+  #searchbar:hover, #searchbar:focus-within { box-shadow: 0 2px 8px rgba(32, 33, 36, 0.3); }
+  #searchbar .plus { flex: none; width: 22px; height: 22px; margin-right: 16px; }
+  #searchInput {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: 400 18px/1.2 "Google Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
+    color: #202124;
+    caret-color: #202124;
+  }
+  #searchInput::placeholder { color: #9aa0a6; opacity: 1; }   /* "Ask Google" comes back whenever it's empty */
+  #searchbar .icon { flex: none; width: 24px; height: 24px; margin: 0 10px; cursor: pointer; }
+  #searchbar .aimode {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    margin-left: 6px;
+    padding: 0 16px 0 14px;
+    background: #f0f2f5;
+    border-radius: 999px;
+    color: #202124;
+    font: 500 15px/1 "Google Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  #searchbar .aimode svg { width: 20px; height: 20px; }
+  @media (max-width: 520px) { #searchbar .icon.lens { display: none; } }
+
+  /* Small caption under the model + X button */
+  #viewerCaption {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + min(70vw, 70vh) / 2 - 4vmin);
+    transform: translateX(-50%);
+    width: min(480px, calc(100vw - 36vmin));
+    text-align: center;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 4px rgba(20, 5, 40, 0.7);
+    pointer-events: none;
+  }
+  #viewerCaption .big { font-size: 1.3em; font-weight: 600; }
+  #viewerCaption b { font-weight: 800; }
+  #viewerClose {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font: 22px/36px system-ui, Arial, sans-serif;
+    padding: 0;
+    cursor: pointer;
+    z-index: 2;
+  }
+  #viewerClose:hover { background: rgba(255, 255, 255, 0.32); }
+</style>
+</head>
+<body>
+
+  <div class="doodle" id="doodle">
+    <img class="base" src="google.PNG" alt="Google">
+
+    <img class="layer" id="notesleft"  src="notesleft.PNG"  alt="">
+    <img class="layer" id="notesright" src="notesright.PNG" alt="">
+    <img class="layer" id="mousetrap"  src="mousetrap.PNG"  alt="">
+    <img class="layer" id="e"          src="e.PNG"          alt="">
+    <img class="layer" id="lurking"    src="lurking.PNG"    alt="">
+
+    <!-- Hidden until the mousetrap lands on tj5; sits in front of everything else -->
+    <img class="layer" id="slam"       src="slam.PNG"       alt="">
+
+    <!-- Glow: sits right behind ToyStatic (placed before it, so it's underneath) -->
+    <img id="glow" src="glow.png" alt="" draggable="false">
+
+    <!-- hold.png: popup shown when the toy is released too early -->
+    <img id="holdpic" src="hold.png" alt="" draggable="false">
+
+    <!-- Not a full-size layer: it has its own position and scale -->
+    <img id="toystatic" src="ToyStatic.PNG" alt="" draggable="false">
+
+    <!-- Edit mode only: ghost showing where toy.gif stops -->
+    <img id="toyend" src="ToyStatic.PNG" alt="" draggable="false">
+
+    <!-- Edit mode only: ghosts showing where mousewalk.gif starts (blue) and ends (green) -->
+    <img id="wstart" src="mousewalk.gif" alt="" draggable="false">
+    <img id="wend"   src="mousewalk.gif" alt="" draggable="false">
+    <!-- Edit mode only: ghost showing where mouserun.gif ends up (orange) -->
+    <img id="rend"   src="mouserun.gif"  alt="" draggable="false">
+
+    <!-- Edit mode only: the spot the e tips around when hit -->
+    <div id="pivotDot"></div>
+  </div>
+
+  <!-- Search bar (typing only, it doesn't search) -->
+  <div id="searchbar" onclick="document.getElementById('searchInput').focus()">
+    <svg class="plus" viewBox="0 0 24 24" fill="none" stroke="#202124" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
+    <input id="searchInput" type="text" placeholder="Ask Google" autocomplete="off" spellcheck="false" aria-label="Ask Google">
+    <svg class="icon mic" viewBox="0 0 24 24" aria-label="Voice search"><path fill="#202124" d="M12 14.5a3.2 3.2 0 0 0 3.2-3.2V5.7a3.2 3.2 0 0 0-6.4 0v5.6A3.2 3.2 0 0 0 12 14.5zm5.6-3.2c0 3.1-2.5 5.4-5.6 5.4s-5.6-2.3-5.6-5.4H4.7c0 3.6 2.7 6.4 6.3 6.9V21h2v-2.8c3.6-.5 6.3-3.3 6.3-6.9h-1.7z"/></svg>
+    <svg class="icon lens" viewBox="0 0 24 24" fill="none" stroke="#202124" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Search by image"><path d="M3.5 8V6a2.5 2.5 0 0 1 2.5-2.5h2M16 3.5h2A2.5 2.5 0 0 1 20.5 6v2M20.5 16v2a2.5 2.5 0 0 1-2.5 2.5h-2M8 20.5H6A2.5 2.5 0 0 1 3.5 18v-2"/><path d="M8.4 8.2h1.2l.9-1.2h3l.9 1.2h1.2a1 1 0 0 1 1 1v5.6a1 1 0 0 1-1 1H8.4a1 1 0 0 1-1-1V9.2a1 1 0 0 1 1-1z" stroke-width="1.8"/><circle cx="12" cy="12" r="1.9" fill="#202124" stroke="none"/></svg>
+    <div class="aimode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#202124" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9.5" cy="12.5" r="5.5"/><path d="M5.6 16.4L2.5 19.5"/><path fill="#202124" stroke="none" d="M17.5 2.5l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1z"/></svg>
+      AI Mode
+    </div>
+  </div>
+
+  <!-- Colour tint used while mousewalk.gif fades in (the script animates "tintMix") -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="mouseTint" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+      <feFlood flood-color="#313151" result="flood"/>
+      <feComposite in="flood" in2="SourceGraphic" operator="in" result="tinted"/>
+      <feComposite id="tintMix" in="SourceGraphic" in2="tinted" operator="arithmetic" k1="0" k2="1" k3="0" k4="0"/>
+    </filter>
+  </svg>
+
+  <div id="editor">
+    <h3>EDIT MODE (press C to exit)</h3>
+    <div class="row"><span>Mouse (% of doodle)</span><span id="mousePct">–</span></div>
+    <div class="row"><span>Mouse (px in doodle)</span><span id="mousePx">–</span></div>
+
+    <div class="tabs">
+      <button id="tabGlow">Glow (behind toy)</button>
+      <button id="tabHold">Hold pic (hold.png)</button>
+      <button id="tabStart">Start (ToyStatic)</button>
+      <button id="tabEnd">End (where gif stops)</button>
+      <button id="tabWStart">Mouse walk start</button>
+      <button id="tabWEnd">Mouse walk end</button>
+      <button id="tabREnd">Mouse run end</button>
+    </div>
+
+    <div class="row shiftrow">
+      <span>e shifts right by <b id="shiftLabel">0</b>%</span>
+      <input type="range" id="eShift" min="-10" max="10" step="0.1">
+    </div>
+    <div class="row shiftrow">
+      <span>e shifts up by <b id="shiftYLabel">0</b>%</span>
+      <input type="range" id="eShiftY" min="-10" max="10" step="0.1">
+    </div>
+
+    <div class="hint">
+      Click an image (or Tab) to pick which one you're editing<br>
+      Drag to move &middot; scroll wheel or + / – to scale<br>
+      Arrow keys nudge (Shift = bigger steps)<br>
+      P = put the e's pivot (blue dot) at your mouse<br>
+      K = preview the e / mousetrap bump<br>
+      M = preview the mouse walking out (R to reset)<br>
+      R = reset the toy after a test run
+    </div>
+    <pre id="output"></pre>
+    <button id="copyBtn">Copy</button>
+  </div>
+
+  <!-- Note viewer (opens when notesleft / notesright is clicked) -->
+  <div id="viewer" aria-hidden="true">
+    <model-viewer id="viewerModel" camera-controls disable-zoom disable-pan
+                  interaction-prompt="none" shadow-intensity="0.6" exposure="1"
+                  environment-image="neutral" alt="3D paper"></model-viewer>
+    <div id="viewerCaption"></div>
+    <button id="viewerClose" type="button" aria-label="Close">&times;</button>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+  </div>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+
+<script>
+(function () {
+  var doodle = document.getElementById('doodle');
+  var toy = document.getElementById('toystatic');
+  var ghost = document.getElementById('toyend');
+  var output = document.getElementById('output');
+  var mousePct = document.getElementById('mousePct');
+  var mousePx = document.getElementById('mousePx');
+  var copyBtn = document.getElementById('copyBtn');
+  var tabStart = document.getElementById('tabStart');
+  var tabEnd = document.getElementById('tabEnd');
+  var eLayer = document.getElementById('e');
+  var trapLayer = document.getElementById('mousetrap');
+  var pivotDot = document.getElementById('pivotDot');
+  var shiftInput = document.getElementById('eShift');
+  var shiftLabel = document.getElementById('shiftLabel');
+  var shiftYInput = document.getElementById('eShiftY');
+  var shiftYLabel = document.getElementById('shiftYLabel');
+  var slamLayer = document.getElementById('slam');
+  var lurkLayer = document.getElementById('lurking');
+  var tabWStart = document.getElementById('tabWStart');
+  var tabWEnd = document.getElementById('tabWEnd');
+  var tabREnd = document.getElementById('tabREnd');
+  var tintMix = document.getElementById('tintMix');
+  var lastMouse = { x: 50, y: 50 };
+
+  // All values are % of the doodle size.
+  // Start = where ToyStatic / toy.gif begin.
+  var TOY_START = { left: 3.61, top: 50.58, width: 20 };
+  // End = where toy.gif stops after you let go. Edit this in C mode and paste it here.
+  var TOY_END = { left: 64.75, top: 50.6, width: 20 };
+
+  // glow.png: sits right behind ToyStatic, a little higher. Move it in C mode ("Glow" tab) and paste the numbers here.
+  var GLOW = { left: 3.36, top: 37.73, width: 18.3 };
+  // hold.png popup: starts the same size and spot as google.PNG (full doodle). Resize / move it in C mode ("Hold pic" tab) and paste the numbers here.
+  var HOLD_POS = { left: 15.41, top: 37.49, width: 64.19 };
+  var GLOW_FULL = 1;        // glow opacity normally
+  var GLOW_DIM = 0.2;       // glow opacity while the toy is held down (very light)
+
+  // The toy only launches if it's held at least this long (ms). A shorter press just finishes the gif.
+  var HOLD_MS = 2000;
+  var HINT_MS = 2500;       // how long hold.png stays visible before it starts fading
+  var holdStart = 0;
+  var hintTimer = null;
+  var cancelTimer = null;
+  var glowEl = document.getElementById('glow');
+  var hintEl = document.getElementById('holdpic');
+  new Image().src = 'hold.png';
+
+  // ---------- Sound effects ----------
+  // Each one starts when its action starts and is stopped (with a quick fade) when the action ends.
+  // loop = true means it repeats until it's stopped (crank while holding, move while sliding, etc.).
+  // vol = how loud it plays (1 = full, 0.5 = half)
+  function makeSound(src, loop, vol) {
+    var a = new Audio(src);
+    a.preload = 'auto';
+    a.loop = loop;
+    return { a: a, fade: null, vol: (vol == null ? 1 : vol) };
+  }
+  var sfx = {
+    snap:  makeSound('snap.mp3',  false),   // mousetrap snapping: tj1 -> tj5 + slam
+    paper: makeSound('paper.mp3', false),   // clicking a wall note
+    chez:  makeSound('chez.mp3',  false),   // mouse3.PNG -> mouse4.PNG
+    look:  makeSound('look.mp3',  false),   // mouse.PNG -> mouselook.PNG
+    stand: makeSound('stand.mp3', false, 0.5),  // mousewalk.gif -> mouseview.PNG (faint)
+    crank: makeSound('crank.mp3', true, 0.5),   // while the toy is held down (half volume)
+    move:  makeSound('move.mp3',  true),    // while toy.gif slides to the right
+    blink1: makeSound('blink1.mp3', false), // first time lurking.png blinks on
+    blink2: makeSound('blink2.mp3', false), // second time lurking.png blinks on
+    walk:  makeSound('walk.mp3',  true),    // while mousewalk.gif fades in and walks out
+    run:   makeSound('runrun.mp3', true)    // while mouserun.gif runs to the right
+  };
+  function playSound(s) {
+    clearInterval(s.fade);
+    s.a.volume = s.vol;
+    try { s.a.currentTime = 0; } catch (err) {}
+    var p = s.a.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+  // ms = fade-out time (0 = stop right away)
+  function stopSound(s, ms) {
+    clearInterval(s.fade);
+    if (s.a.paused) return;
+    if (!ms) { s.a.pause(); try { s.a.currentTime = 0; } catch (err) {} s.a.volume = s.vol; return; }
+    var t0 = performance.now(), v0 = s.a.volume;
+    s.fade = setInterval(function () {
+      var f = Math.min(1, (performance.now() - t0) / ms);
+      s.a.volume = v0 * (1 - f);
+      if (f >= 1) {
+        clearInterval(s.fade);
+        s.a.pause();
+        try { s.a.currentTime = 0; } catch (err) {}
+        s.a.volume = s.vol;
+      }
+    }, 16);
+  }
+  function stopAllSounds() { for (var k in sfx) stopSound(sfx[k], 0); }
+
+  // Which gif file to play. If you speed up the gif with speed_up_gif.py,
+  // change this to the new file name (e.g. 'toy_fast.gif').
+  var GIF_SRC = 'toy.gif';
+
+  // Collision settings
+  var TOY_TILT_DEG = -20;               // negative = anticlockwise, positive = clockwise
+  var E_PIVOT = { x: 84, y: 60 };       // the spot the e tips around (% of doodle). Set it in C mode with P.
+  var E_SHIFT_X = 6.4;                  // how far the e ends up shifted right after the hit (% of doodle width). Slider in C mode.
+  var E_SHIFT_Y = 1.5;                  // how far the e ends up shifted up after the hit (% of doodle height). Slider in C mode.
+  var BUMP = { toy: 0.012, e: 0.008, trap: 0.005 };   // jump heights as a fraction of doodle width
+
+  // How long one full play of the gif lasts (ms). The page tries to read this from the gif
+  // itself; if it can't (e.g. opening the file straight from your computer), it uses this number.
+  var GIF_LOOP_MS = 1000;
+
+  // Mousetrap snaps through these pictures during its hop, landing on the last one
+  var TRAP_ORIGINAL = 'mousetrap.PNG';
+  var TRAP_FRAMES = ['tj1.PNG', 'tj2.PNG', 'tj3.PNG', 'tj4.PNG', 'tj5.PNG'];
+  var TRAP_FRAME_MS = 40;     // time between tj pictures (smaller = faster snap)
+  // The hop (and the e's landing) is timed to match: tj1 at the jump, tj5 as it lands
+  var TRAP_HOP_MS = (TRAP_FRAMES.length - 1) * TRAP_FRAME_MS;
+  var SLAM_HIDE_MS = 0;       // slam.PNG appears with tj5. 0 = it stays; or set a time (e.g. 250) to make it flash and disappear
+  var trapTimers = [];
+  new Image().src = 'slam.PNG';
+
+  // lurking.PNG shows up a while after the toy's jump has finished, with a quick blink:
+  // on, off, on (it then stays). No fading, just snaps.
+  var LURK_DELAY_MS = 1200;   // wait after the jump finishes
+  var LURK_BLINK_MS = 120;    // how long each on/off step lasts
+  var LURK_HOLD_MS = 500;     // after the blink, lurking stays visible this long, then disappears for good
+  var lurkTimers = [];
+
+  // mousewalk.gif walks out of the hole some time after lurking disappears.
+  // It fades in from invisible, starting tinted #313151 and fading to no tint,
+  // and grows a little as it walks toward the viewer.
+  var MOUSE_SRC = 'mousewalk.gif';
+  var MOUSE_DELAY_MS = 400;   // wait after lurking disappears
+  var MOUSE_FADE_MS = 1500;   // opacity 0 -> 1 and tint -> none over this long
+  var MOUSE_WALK_MS = 2000;   // how long the walk (move + grow) takes
+  var MOUSE_TINT = 0.75;      // tint strength at the very start (1 = solid #313151, 0 = none)
+  // Where it starts and ends (% of the doodle). Set both in C mode and paste them here.
+  var MOUSE_START = { left: 24.41, top: 45.93, width: 17.77 };
+  var MOUSE_END = { left: 20.23, top: 42.99, width: 25.46 };
+  new Image().src = MOUSE_SRC;
+
+  // When the walk ends, the mouse is swapped (exact same spot and size as MOUSE_END) through:
+  //   mouseview.PNG -> mouse.PNG -> mouselook.PNG -> mouserun.gif (runs off to the right)
+  var MOUSE_VIEW_SRC = 'mouseview.PNG';
+  var MOUSE_STILL_SRC = 'mouse.PNG';
+  var MOUSE_LOOK_SRC = 'mouselook.PNG';
+  var MOUSE_RUN_SRC = 'mouserun.gif';
+  // At the end spot: mouseobserve -> mouse2 -> ... -> mouse5, each shown for its own time (ms),
+  // then mousenum.gif / mousecheese.gif take turns forever.
+  var MOUSE_END_PICS = [
+    { src: 'mouseobserve.PNG', ms: 1000 },   // appears the instant mouserun.gif reaches the end
+    { src: 'mouse2.PNG', ms: 250 },
+    { src: 'mouse3.PNG', ms: 250 },
+    { src: 'mouse4.PNG', ms: 250, sound: 'chez' },   // chez.mp3 plays as mouse3 -> mouse4
+    { src: 'mouse5.PNG', ms: 400 }
+  ];
+  var MOUSE_NUM_SRC = 'mousenum.gif';
+  var MOUSE_CHEESE_SRC = 'mousecheese.gif';
+  var MOUSE_NUM_MS = 2000;       // mousenum.gif plays this long each time
+  var MOUSE_CHEESE_MS = 8000;    // mousecheese.gif plays this long each time
+  var MOUSE_VIEW_MS = 600;     // mouseview.PNG shows this long (quick glance)
+  var MOUSE_STILL_MS = 600;    // mouse.PNG shows this long
+  var MOUSE_LOOK_MS = 600;     // mouselook.PNG shows this long
+  var MOUSE_BACK_MS = 600;     // mouse.PNG shows this long after mouselook, before it runs
+  var SEARCH_TEXT_AFTER = 'The Invention of the Mousetrap day';   // placeholder once mousenum.gif has played
+  var SEARCH_TEXT_BEFORE = 'Ask Google';
+  var searchInputEl = document.getElementById('searchInput');
+
+  // Typewriter: "Ask Google" is backspaced letter by letter, then the new text is typed in
+  var TYPE_BACK_MS = 45;      // time per letter while backspacing
+  var TYPE_PAUSE_MS = 250;    // short pause once it's empty
+  var TYPE_FWD_MS = 60;       // time per letter while typing
+  var typeTimers = [];
+  var searchTyped = false;    // so it only happens once per run
+  function cancelTyping() {
+    typeTimers.forEach(clearTimeout);
+    typeTimers = [];
+    searchTyped = false;
+  }
+  function typeSearchText() {
+    if (searchTyped) return;
+    searchTyped = true;
+    var from = searchInputEl.placeholder, to = SEARCH_TEXT_AFTER, t = 0;
+    function at(txt, ms) {
+      typeTimers.push(setTimeout(function () { searchInputEl.placeholder = txt; }, ms));
+    }
+    for (var i = from.length - 1; i >= 0; i--) { t += TYPE_BACK_MS; at(from.slice(0, i), t); }
+    t += TYPE_PAUSE_MS;
+    for (var j = 1; j <= to.length; j++) { t += TYPE_FWD_MS; at(to.slice(0, j), t); }
+  }
+  var MOUSE_AFTER_TOP = 33.4;  // top of mouseview / mouse / mouselook / mouserun (% of the doodle)
+  var MOUSE_BOUNCE_DX = 0.6;   // how far the little side bounce goes to the right (% of the doodle); 0 = none
+  var MOUSE_BOUNCE_MS = 120;   // how long each bounce step takes
+  var MOUSE_JUMP_MS = 130;     // the quick little hop up at the end of mousewalk.gif
+  var MOUSE_RUN_MS = 1200;     // how long the run to the right takes
+  // Where mouserun.gif ends up (% of the doodle). It starts at MOUSE_END.
+  // Set it in C mode (Mouse run end) and paste it here.
+  var MOUSE_RUN_END = { left: 67.5, top: 33.4, width: 25.46 };
+  [MOUSE_VIEW_SRC, MOUSE_STILL_SRC, MOUSE_LOOK_SRC, MOUSE_RUN_SRC, MOUSE_NUM_SRC, MOUSE_CHEESE_SRC]
+    .concat(MOUSE_END_PICS.map(function (p) { return p.src; }))
+    .forEach(function (s) { new Image().src = s; });
+  var mouseTimers = [];
+  // The still pictures use the end spot, raised a bit
+  var MOUSE_AFTER = { left: MOUSE_END.left, top: MOUSE_AFTER_TOP, width: MOUSE_END.width };
+  TRAP_FRAMES.forEach(function (src) { new Image().src = src; });   // preload so there's no flash
+
+  var objs = {
+    glow:  { el: glowEl, s: GLOW },
+    hold:  { el: hintEl, s: HOLD_POS },
+    start: { el: toy,   s: TOY_START },
+    end:   { el: ghost, s: TOY_END },
+    wstart: { el: document.getElementById('wstart'), s: MOUSE_START },
+    wend:   { el: document.getElementById('wend'),   s: MOUSE_END },
+    rend:   { el: document.getElementById('rend'),   s: MOUSE_RUN_END }
+  };
+  var order = ['glow', 'hold', 'start', 'end', 'wstart', 'wend', 'rend'];
+  var tabGlow = document.getElementById('tabGlow');
+  var tabHold = document.getElementById('tabHold');
+  var tabs = { glow: tabGlow, hold: tabHold, start: tabStart, end: tabEnd, wstart: tabWStart, wend: tabWEnd, rend: tabREnd };
+  var selected = 'start';
+
+  function round(n) { return Math.round(n * 100) / 100; }
+  function editing() { return document.body.classList.contains('editing'); }
+
+  function apply() {
+    for (var k in objs) {
+      var o = objs[k];
+      o.el.style.left = o.s.left + '%';
+      o.el.style.top = o.s.top + '%';
+      o.el.style.width = o.s.width + '%';
+      o.el.classList.toggle('selected', k === selected);
+    }
+    eLayer.style.transformOrigin = E_PIVOT.x + '% ' + E_PIVOT.y + '%';
+    pivotDot.style.left = E_PIVOT.x + '%';
+    pivotDot.style.top = E_PIVOT.y + '%';
+    shiftInput.value = E_SHIFT_X;
+    shiftLabel.textContent = round(E_SHIFT_X);
+    shiftYInput.value = E_SHIFT_Y;
+    shiftYLabel.textContent = round(E_SHIFT_Y);
+    // In C mode the e is shown at its shifted (after-the-hit) position
+    if (editing()) eLayer.style.transform = 'translate(' + E_SHIFT_X + '%, ' + (-E_SHIFT_Y) + '%)';
+    for (var t in tabs) tabs[t].classList.toggle('active', selected === t);
+
+    output.textContent =
+      'var GLOW = { left: ' + round(GLOW.left) +
+      ', top: ' + round(GLOW.top) +
+      ', width: ' + round(GLOW.width) + ' };\n' +
+      'var HOLD_POS = { left: ' + round(HOLD_POS.left) +
+      ', top: ' + round(HOLD_POS.top) +
+      ', width: ' + round(HOLD_POS.width) + ' };\n\n' +
+      '#toystatic {\n' +
+      '  left: ' + round(TOY_START.left) + '%;\n' +
+      '  top: ' + round(TOY_START.top) + '%;\n' +
+      '  width: ' + round(TOY_START.width) + '%;\n' +
+      '}\n\n' +
+      'var TOY_END = { left: ' + round(TOY_END.left) +
+      ', top: ' + round(TOY_END.top) +
+      ', width: ' + round(TOY_END.width) + ' };\n' +
+      'var E_PIVOT = { x: ' + round(E_PIVOT.x) + ', y: ' + round(E_PIVOT.y) + ' };\n' +
+      'var E_SHIFT_X = ' + round(E_SHIFT_X) + ';\n' +
+      'var E_SHIFT_Y = ' + round(E_SHIFT_Y) + ';\n\n' +
+      'var MOUSE_START = { left: ' + round(MOUSE_START.left) +
+      ', top: ' + round(MOUSE_START.top) +
+      ', width: ' + round(MOUSE_START.width) + ' };\n' +
+      'var MOUSE_END = { left: ' + round(MOUSE_END.left) +
+      ', top: ' + round(MOUSE_END.top) +
+      ', width: ' + round(MOUSE_END.width) + ' };\n' +
+      'var MOUSE_RUN_END = { left: ' + round(MOUSE_RUN_END.left) +
+      ', top: ' + round(MOUSE_RUN_END.top) +
+      ', width: ' + round(MOUSE_RUN_END.width) + ' };';
+  }
+
+  function select(k) { selected = k; apply(); }
+
+  // Scale while keeping the image's center where it is
+  function scaleAroundCenter(o, factor) {
+    var rect = doodle.getBoundingClientRect();
+    var r = o.el.getBoundingClientRect();
+    var heightPct = r.height / rect.height * 100;
+    var cx = o.s.left + o.s.width / 2;
+    var cy = o.s.top + heightPct / 2;
+    o.s.width = Math.max(0.5, o.s.width * factor);
+    var newHeightPct = heightPct * factor;
+    o.s.left = cx - o.s.width / 2;
+    o.s.top = cy - newHeightPct / 2;
+  }
+
+  // ---------- Keyboard ----------
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && e.target.tagName === 'INPUT') return;   // slider has focus: leave its keys alone
+    var k = e.key;
+
+    if (k === 'c' || k === 'C') {
+      document.body.classList.toggle('editing');
+      reset();   // start image visible in edit mode; e back in place when leaving it
+      return;
+    }
+    if (k === 'r' || k === 'R') { reset(); return; }
+    if (!editing()) return;
+
+    var o = objs[selected];
+    var step = e.shiftKey ? 1 : 0.1;
+    if (k === 'Tab') { selected = order[(order.indexOf(selected) + 1) % order.length]; }
+    else if (k === 'ArrowLeft')  { o.s.left -= step; }
+    else if (k === 'ArrowRight') { o.s.left += step; }
+    else if (k === 'ArrowUp')    { o.s.top -= step; }
+    else if (k === 'ArrowDown')  { o.s.top += step; }
+    else if (k === '+' || k === '=') { scaleAroundCenter(o, 1.02); }
+    else if (k === '-' || k === '_') { scaleAroundCenter(o, 1 / 1.02); }
+    else if (k === 'p' || k === 'P') { E_PIVOT = { x: lastMouse.x, y: lastMouse.y }; }
+    else if (k === 'k' || k === 'K') { bumpLayers(true); }
+    else if (k === 'm' || k === 'M') { startMouseWalk(); }
+    else return;
+    e.preventDefault();
+    apply();
+  });
+
+  // ---------- Mouse readout ----------
+  document.addEventListener('pointermove', function (e) {
+    if (!editing()) return;
+    var r = doodle.getBoundingClientRect();
+    var x = e.clientX - r.left;
+    var y = e.clientY - r.top;
+    lastMouse = { x: x / r.width * 100, y: y / r.height * 100 };
+    mousePct.textContent = round(x / r.width * 100) + '% , ' + round(y / r.height * 100) + '%';
+    mousePx.textContent = Math.round(x) + 'px , ' + Math.round(y) + 'px';
+  });
+
+  // Scroll wheel scales whichever one is selected
+  document.addEventListener('wheel', function (e) {
+    if (!editing()) return;
+    e.preventDefault();
+    scaleAroundCenter(objs[selected], e.deltaY < 0 ? 1.03 : 1 / 1.03);
+    apply();
+  }, { passive: false });
+
+  shiftInput.addEventListener('input', function () {
+    E_SHIFT_X = parseFloat(shiftInput.value);
+    apply();
+  });
+  shiftInput.addEventListener('change', function () { shiftInput.blur(); });
+  shiftYInput.addEventListener('input', function () {
+    E_SHIFT_Y = parseFloat(shiftYInput.value);
+    apply();
+  });
+  shiftYInput.addEventListener('change', function () { shiftYInput.blur(); });
+
+  tabGlow.addEventListener('click', function () { select('glow'); });
+  tabHold.addEventListener('click', function () { select('hold'); });
+  tabStart.addEventListener('click', function () { select('start'); });
+  tabEnd.addEventListener('click', function () { select('end'); });
+  tabWStart.addEventListener('click', function () { select('wstart'); });
+  tabWEnd.addEventListener('click', function () { select('wend'); });
+  tabREnd.addEventListener('click', function () { select('rend'); });
+
+  // ---------- Copy ----------
+  copyBtn.addEventListener('click', function () {
+    var text = output.textContent;
+    function done() {
+      copyBtn.textContent = 'Copied!';
+      setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1200);
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+
+  // ---------- Dragging in edit mode ----------
+  var drag = null;
+  function makeDraggable(key) {
+    var o = objs[key];
+    o.el.addEventListener('pointerdown', function (e) {
+      if (!editing()) return;
+      select(key);
+      var r = doodle.getBoundingClientRect();
+      drag = {
+        o: o, x: e.clientX, y: e.clientY,
+        left: o.s.left, top: o.s.top, w: r.width, h: r.height
+      };
+      o.el.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    o.el.addEventListener('pointermove', function (e) {
+      if (!drag || drag.o !== o) return;
+      o.s.left = drag.left + (e.clientX - drag.x) / drag.w * 100;
+      o.s.top = drag.top + (e.clientY - drag.y) / drag.h * 100;
+      apply();
+    });
+    function endDrag() { drag = null; }
+    o.el.addEventListener('pointerup', endDrag);
+    o.el.addEventListener('pointercancel', endDrag);
+  }
+  makeDraggable('glow');
+  makeDraggable('hold');
+  makeDraggable('start');
+  makeDraggable('end');
+  makeDraggable('wstart');
+  makeDraggable('wend');
+  makeDraggable('rend');
+
+  // ---------- Toy: hold = gif plays, release = gif travels to TOY_END ----------
+  var TRAVEL_MS = 900;
+  // Speeds up into the hit instead of slowing down, so it arrives at full speed and the jump feels instant
+  var TRAVEL_EASE = 'cubic-bezier(0.45, 0, 0.9, 0.6)';
+  var phase = 'idle';   // idle -> holding -> moving -> done
+  var gif = null;
+  var doneTimer = null;
+  var swapTimer = null;
+  var gifStart = 0;       // when the current gif started playing
+  var finalToy = null;    // ToyStatic shown at the end spot once the gif has finished
+
+  // Work out how long one play of the gif is by adding up its frame delays
+  function parseGifDuration(d) {
+    if (d[0] !== 0x47 || d[1] !== 0x49 || d[2] !== 0x46) return 0;
+    var pos = 10, flags = d[pos];
+    pos += 3;
+    if (flags & 0x80) pos += 3 * Math.pow(2, (flags & 7) + 1);
+    var total = 0;
+    while (pos < d.length) {
+      var b = d[pos];
+      if (b === 0x3B) break;
+      if (b === 0x21) {
+        if (d[pos + 1] === 0xF9) {
+          var cs = d[pos + 4] | (d[pos + 5] << 8);
+          total += (cs <= 1 ? 10 : cs) * 10;   // browsers treat 0-1 as 10 (= 100 ms)
+        }
+        pos += 2;
+        while (d[pos] !== 0) pos += d[pos] + 1;
+        pos += 1;
+      } else if (b === 0x2C) {
+        var lf = d[pos + 9];
+        pos += 10;
+        if (lf & 0x80) pos += 3 * Math.pow(2, (lf & 7) + 1);
+        pos += 1;
+        while (d[pos] !== 0) pos += d[pos] + 1;
+        pos += 1;
+      } else {
+        return 0;
+      }
+    }
+    return total;
+  }
+
+  try {
+    fetch(GIF_SRC)
+      .then(function (r) { return r.arrayBuffer(); })
+      .then(function (buf) {
+        var ms = parseGifDuration(new Uint8Array(buf));
+        if (ms > 0) GIF_LOOP_MS = ms;
+      })
+      .catch(function () {});
+  } catch (err) {}
+
+  // Preload so the gif appears instantly on press
+  var preload = new Image();
+  preload.src = GIF_SRC;
+
+  function startHold() {
+    if (phase !== 'idle') return;
+    phase = 'holding';
+    holdStart = performance.now();
+    hintEl.classList.remove('show');
+    clearTimeout(hintTimer);
+    glowEl.style.opacity = GLOW_DIM;      // glow fades to very light while held
+    playSound(sfx.crank);                 // crank loops until the toy is let go
+
+    // A brand-new <img> makes the gif start from its first frame
+    gif = new Image();
+    gif.id = 'toygif';
+    gif.src = GIF_SRC;
+    gif.addEventListener('load', function () { gifStart = performance.now(); });
+    gif.style.left = TOY_START.left + '%';
+    gif.style.top = TOY_START.top + '%';
+    gif.style.width = TOY_START.width + '%';
+    doodle.appendChild(gif);
+
+    toy.style.visibility = 'hidden';
+  }
+
+  function travel() {
+    var g = gif;
+    playSound(sfx.move);                  // plays while the toy slides right
+    g.style.transition =
+      'left ' + TRAVEL_MS + 'ms ' + TRAVEL_EASE + ', ' +
+      'top ' + TRAVEL_MS + 'ms ' + TRAVEL_EASE + ', ' +
+      'width ' + TRAVEL_MS + 'ms ' + TRAVEL_EASE;
+    void g.offsetWidth; // make sure the transition starts from the current spot
+    g.style.left = TOY_END.left + '%';
+    g.style.top = TOY_END.top + '%';
+    g.style.width = TOY_END.width + '%';
+
+    // The moment it arrives: collision. The browser tells us exactly when the slide
+    // ends (transitionend); the timer is only a backup in case that event never fires.
+    var hit = function () {
+      if (phase === 'done') return;
+      clearTimeout(doneTimer);
+      stopSound(sfx.move, 120);           // arrived: move sound fades out
+      phase = 'done';
+      collide();
+    };
+    g.addEventListener('transitionend', function (ev) {
+      if (ev.propertyName === 'left') hit();
+    });
+    doneTimer = setTimeout(hit, TRAVEL_MS + 150);
+  }
+
+  // e and mousetrap get bumped by the hit
+  function bumpLayers(preview) {
+    var W = doodle.getBoundingClientRect().width;
+    var ej = W * BUMP.e;
+    var tj = W * BUMP.trap;
+
+    // e: hops and tips (clockwise = pushed away from the toy), then settles
+    // It also slides right by E_SHIFT_X and stays there.
+    var S = E_SHIFT_X;
+    var U = -E_SHIFT_Y;   // negative y = up
+    eLayer.style.transform = 'translate(' + S + '%, ' + U + '%)';
+    // The e touches the ground exactly when the mousetrap reaches tj5 (end of the hop),
+    // then does a small settle wobble afterwards.
+    var E_SETTLE_MS = 175;
+    var eTotal = TRAP_HOP_MS + E_SETTLE_MS;
+    eLayer.animate([
+      { transform: 'translate(0%, 0%) rotate(0deg)' },
+      { transform: 'translate(' + (S * 0.7) + '%, ' + (U * 0.7) + '%) translateY(' + (-ej) + 'px) rotate(4deg)', offset: 0.4 * TRAP_HOP_MS / eTotal },
+      { transform: 'translate(' + S + '%, ' + U + '%) rotate(-1.5deg)', offset: TRAP_HOP_MS / eTotal },
+      { transform: 'translate(' + S + '%, ' + U + '%) rotate(0deg)' }
+    ], { duration: eTotal, easing: 'ease-out' });
+
+    // mousetrap: a small hop
+    trapLayer.animate([
+      { transform: 'translateY(0)' },
+      { transform: 'translateY(' + (-tj) + 'px)', offset: 0.35 },
+      { transform: 'translateY(0)' }
+    ], { duration: TRAP_HOP_MS, easing: 'ease-out' });
+
+    playTrapFrames(preview);
+  }
+
+  // Snap through tj1..tj4 while it's in the air, land on tj5
+  function playTrapFrames(preview) {
+    trapTimers.forEach(clearTimeout);
+    trapTimers = [];
+    var step = TRAP_HOP_MS / (TRAP_FRAMES.length - 1);
+    playSound(sfx.snap);                                   // snap sound: tj1 through tj5 + slam
+    trapTimers.push(setTimeout(function () { stopSound(sfx.snap, 100); }, TRAP_HOP_MS + 300));
+    TRAP_FRAMES.forEach(function (src, i) {
+      trapTimers.push(setTimeout(function () {
+        trapLayer.src = src;
+        if (i === TRAP_FRAMES.length - 1) {          // landed on tj5: slam appears
+          slamLayer.style.display = 'block';
+          if (SLAM_HIDE_MS > 0) {
+            trapTimers.push(setTimeout(function () { slamLayer.style.display = 'none'; }, SLAM_HIDE_MS));
+          }
+        }
+      }, i * step));
+    });
+    // In the C-mode preview, go back to the normal mousetrap afterwards
+    if (preview) trapTimers.push(setTimeout(restoreTrap, TRAP_HOP_MS + 700));
+  }
+
+  function restoreTrap() {
+    trapTimers.forEach(clearTimeout);
+    trapTimers = [];
+    trapLayer.src = TRAP_ORIGINAL;
+    slamLayer.style.display = 'none';
+  }
+
+  // toy.gif: little jump and tilt where it lands, and it stays tilted
+  function collide() {
+    bumpLayers();
+    if (!gif) return;
+    var W = doodle.getBoundingClientRect().width;
+    var j = W * BUMP.toy;
+    gif.style.transformOrigin = '50% 85%';
+    gif.style.transform = 'rotate(' + TOY_TILT_DEG + 'deg)';
+    gif.animate([
+      { transform: 'translateY(0) rotate(0deg)' },
+      { transform: 'translateY(' + (-j) + 'px) rotate(' + (TOY_TILT_DEG * 0.8) + 'deg)', offset: 0.4 },
+      { transform: 'translateY(0) rotate(' + TOY_TILT_DEG + 'deg)' }
+    ], { duration: 380, easing: 'ease-out' });
+
+    // Let the gif finish its current play (after the jump), then switch to ToyStatic
+    var JUMP_MS = 380;
+    var intoLoop = (performance.now() + JUMP_MS - gifStart) % GIF_LOOP_MS;
+    var wait = JUMP_MS + (GIF_LOOP_MS - intoLoop);
+    swapTimer = setTimeout(swapToStatic, wait);
+
+    // lurking.PNG: appears, disappears, appears again, some time after the jump is done
+    var t0 = JUMP_MS + LURK_DELAY_MS;
+    function lurk(visible, at, snd) {
+      lurkTimers.push(setTimeout(function () {
+        lurkLayer.style.visibility = visible ? 'visible' : 'hidden';
+        if (visible) playSound(snd); else stopSound(snd, 60);   // each blink has its own sound
+      }, at));
+    }
+    lurk(true,  t0, sfx.blink1);
+    lurk(false, t0 + LURK_BLINK_MS, sfx.blink1);
+    lurk(true,  t0 + LURK_BLINK_MS * 2, sfx.blink2);
+
+    // then lurking disappears for good, and a few seconds later the mouse walks out
+    var tGone = t0 + LURK_BLINK_MS * 2 + LURK_HOLD_MS;
+    lurk(false, tGone, sfx.blink2);
+    lurkTimers.push(setTimeout(startMouseWalk, tGone + MOUSE_DELAY_MS));
+  }
+
+  // ---------- mousewalk.gif: fade in (+ untint) while walking toward the viewer ----------
+  var mouseEl = null;
+  var mouseRaf = 0;
+
+  function setTint(k) {            // k = 0 -> no tint, 1 -> solid #313151
+    tintMix.setAttribute('k2', 1 - k);
+    tintMix.setAttribute('k3', k);
+  }
+
+  function stopMouseWalk() {
+    cancelAnimationFrame(mouseRaf);
+    mouseTimers.forEach(clearTimeout);
+    mouseTimers = [];
+    stopSound(sfx.walk, 0);
+    stopSound(sfx.run, 0);
+    var leftovers = doodle.querySelectorAll('.mouseel');
+    for (var k = 0; k < leftovers.length; k++) leftovers[k].parentNode.removeChild(leftovers[k]);
+    mouseEl = null;
+    setTint(0);
+  }
+
+  function startMouseWalk() {
+    stopMouseWalk();
+    // A brand-new <img> makes the gif start from its first frame
+    var el = new Image();
+    el.className = 'mouseel';
+    el.src = MOUSE_SRC;
+    el.style.opacity = 0;
+    el.style.filter = 'url(#mouseTint)';
+    el.style.left = MOUSE_START.left + '%';
+    el.style.top = MOUSE_START.top + '%';
+    el.style.width = MOUSE_START.width + '%';
+    doodle.appendChild(el);
+    mouseEl = el;
+    setTint(MOUSE_TINT);
+    playSound(sfx.walk);                  // plays while it fades in and walks out
+
+    var t0 = performance.now();
+    var total = Math.max(MOUSE_FADE_MS, MOUSE_WALK_MS);
+    function lerp(a, b, f) { return a + (b - a) * f; }
+    function frame(now) {
+      var t = now - t0;
+      var fade = Math.min(1, t / MOUSE_FADE_MS);   // 0 -> 1
+      var walk = Math.min(1, t / MOUSE_WALK_MS);   // 0 -> 1
+      el.style.opacity = fade;
+      setTint(MOUSE_TINT * (1 - fade));
+      el.style.left = lerp(MOUSE_START.left, MOUSE_END.left, walk) + '%';
+      el.style.top = lerp(MOUSE_START.top, MOUSE_END.top, walk) + '%';
+      el.style.width = lerp(MOUSE_START.width, MOUSE_END.width, walk) + '%';
+      if (t < total) {
+        mouseRaf = requestAnimationFrame(frame);
+      } else {
+        el.style.filter = 'none';   // tint is gone; drop the filter
+        if (t >= MOUSE_WALK_MS) afterWalk();
+      }
+    }
+    mouseRaf = requestAnimationFrame(frame);
+  }
+
+  // Swap the mouse picture for another one, at exactly the same spot and size.
+  // A brand-new <img> makes a gif start from its first frame.
+  function showMouse(src, box, behind) {
+    var n = new Image();
+    n.className = 'mouseel';
+    n.src = src;
+    n.style.left = box.left + '%';
+    n.style.top = box.top + '%';
+    n.style.width = box.width + '%';
+    // behind = true: slot it in just under mousetrap.PNG, so mousetrap, e, lurking and slam stay in front
+    if (behind) doodle.insertBefore(n, trapLayer); else doodle.appendChild(n);
+    mouseEl = n;
+    // Remove every other mouse picture once this one is drawn (or has failed to load / a moment has
+    // passed), so pictures never stack on top of each other.
+    var done = false;
+    function drop() {
+      if (done) return;
+      done = true;
+      var all = doodle.querySelectorAll('.mouseel');
+      for (var k = 0; k < all.length; k++) {
+        if (all[k] !== n && all[k].parentNode) all[k].parentNode.removeChild(all[k]);
+      }
+    }
+    if (n.complete) drop();
+    else {
+      n.onload = drop;
+      n.onerror = drop;
+      mouseTimers.push(setTimeout(drop, 300));
+    }
+    return n;
+  }
+
+  function mouseLater(fn, ms) { mouseTimers.push(setTimeout(fn, ms)); }
+
+  // The walk has finished: view, stand still, look, then run to the right
+  function afterWalk() {
+    // quick hop up from the walking gif, then mouseview.PNG appears right at the top of the hop
+    stopSound(sfx.walk, 150);             // the walk is over
+    var el = mouseEl;
+    var t0 = performance.now();
+    function hop(now) {
+      var f = Math.min(1, (now - t0) / MOUSE_JUMP_MS);
+      f = 1 - (1 - f) * (1 - f);                // fast start, eases at the top
+      el.style.top = (MOUSE_END.top + (MOUSE_AFTER.top - MOUSE_END.top) * f) + '%';
+      if (f < 1) { mouseRaf = requestAnimationFrame(hop); }
+      else { startStills(); }
+    }
+    mouseRaf = requestAnimationFrame(hop);
+  }
+
+  // Side bounce: the current picture slides a tiny bit right just before a swap; the next
+  // picture appears at that shifted spot and eases back to the original spot.
+  function nudgeRight(el) {
+    el.style.transition = 'left ' + MOUSE_BOUNCE_MS + 'ms ease-out';
+    el.style.left = (MOUSE_AFTER.left + MOUSE_BOUNCE_DX) + '%';
+  }
+  function showBounced(src) {
+    var n = showMouse(src, { left: MOUSE_AFTER.left + MOUSE_BOUNCE_DX, top: MOUSE_AFTER.top, width: MOUSE_AFTER.width });
+    void n.offsetWidth;                       // make the browser register the shifted spot first
+    n.style.transition = 'left ' + MOUSE_BOUNCE_MS + 'ms ease-out';
+    n.style.left = MOUSE_AFTER.left + '%';
+    return n;
+  }
+
+  function startStills() {
+    playSound(sfx.stand);                    // mousewalk.gif -> mouseview.PNG (faint)
+    var view = showMouse(MOUSE_VIEW_SRC, MOUSE_AFTER);
+    var t = MOUSE_VIEW_MS;
+    mouseLater(function () { nudgeRight(view); }, t - MOUSE_BOUNCE_MS);
+    var still;
+    mouseLater(function () { still = showBounced(MOUSE_STILL_SRC); }, t);
+    t += MOUSE_STILL_MS;
+    mouseLater(function () { if (still) nudgeRight(still); }, t - MOUSE_BOUNCE_MS);
+    var look;
+    mouseLater(function () { playSound(sfx.look); look = showBounced(MOUSE_LOOK_SRC); }, t);   // mouse.PNG -> mouselook.PNG
+    t += MOUSE_LOOK_MS;
+    mouseLater(function () { if (look) nudgeRight(look); }, t - MOUSE_BOUNCE_MS);
+    mouseLater(function () { playSound(sfx.look); showBounced(MOUSE_STILL_SRC); }, t);       // mouselook.PNG -> back to mouse.PNG
+    t += MOUSE_BACK_MS;
+    mouseLater(runAway, t);
+  }
+
+  // At the end spot: observe, 1..5, then num <-> cheese forever
+  function endSequence() {
+    stopSound(sfx.run, 150);              // the run is over
+    showMouse(MOUSE_END_PICS[0].src, MOUSE_RUN_END, true);
+    var t = MOUSE_END_PICS[0].ms;
+    MOUSE_END_PICS.slice(1).forEach(function (pic) {
+      mouseLater(function () {
+        if (pic.sound) playSound(sfx[pic.sound]);
+        showMouse(pic.src, MOUSE_RUN_END, true);
+      }, t);
+      t += pic.ms;
+    });
+    mouseLater(numPhase, t);
+  }
+  function numPhase() {
+    stopSound(sfx.chez, 150);              // mouse5 is over: chez fades out if still playing
+    showMouse(MOUSE_NUM_SRC, MOUSE_RUN_END, true);
+    mouseLater(cheesePhase, MOUSE_NUM_MS);
+  }
+  function cheesePhase() {
+    typeSearchText();   // mousenum.gif has played: backspace "Ask Google", then type the new text
+    showMouse(MOUSE_CHEESE_SRC, MOUSE_RUN_END, true);
+    mouseLater(numPhase, MOUSE_CHEESE_MS);
+  }
+
+  function runAway() {
+    var el = showMouse(MOUSE_RUN_SRC, MOUSE_AFTER, true);
+    playSound(sfx.run);                   // plays while it runs to the right
+    var t0 = performance.now();
+    function lerp(a, b, f) { return a + (b - a) * f; }
+    function frame(now) {
+      var f = Math.min(1, (now - t0) / MOUSE_RUN_MS);
+      f = f * f;                               // speeds up as it runs
+      el.style.left = lerp(MOUSE_AFTER.left, MOUSE_RUN_END.left, f) + '%';
+      el.style.top = lerp(MOUSE_AFTER.top, MOUSE_RUN_END.top, f) + '%';
+      el.style.width = lerp(MOUSE_AFTER.width, MOUSE_RUN_END.width, f) + '%';
+      if (now - t0 < MOUSE_RUN_MS) mouseRaf = requestAnimationFrame(frame);
+      else endSequence();                      // reached the end: instantly swap to mouseobserve, then carry on
+    }
+    mouseRaf = requestAnimationFrame(frame);
+  }
+
+  // Replace the gif with ToyStatic at the end spot, keeping the same tilt
+  function swapToStatic() {
+    if (!gif) return;
+    finalToy = new Image();
+    finalToy.id = 'toyfinal';
+    finalToy.src = 'ToyStatic.PNG';
+    finalToy.style.cssText =
+      'position:absolute;height:auto;pointer-events:none;user-select:none;' +
+      'left:' + TOY_END.left + '%;top:' + TOY_END.top + '%;width:' + TOY_END.width + '%;' +
+      'transform-origin:50% 85%;transform:rotate(' + TOY_TILT_DEG + 'deg);';
+    doodle.appendChild(finalToy);
+    if (gif.parentNode) gif.parentNode.removeChild(gif);
+    gif = null;
+  }
+
+  function release() {
+    if (phase !== 'holding') return;
+    stopSound(sfx.crank, 250);            // let go: crank fades out and stops
+
+    // Held less than HOLD_MS: the toy doesn't go anywhere. Let the gif finish its play,
+    // then go back to ToyStatic (glow comes back to full) and show the hint.
+    if (performance.now() - holdStart < HOLD_MS) {
+      phase = 'cancelling';
+      // grow out of the toy: put the popup's transform-origin at the toy's centre
+      hintEl.style.transformOrigin =
+        (toy.offsetLeft + toy.offsetWidth / 2 - hintEl.offsetLeft) + 'px ' +
+        (toy.offsetTop + toy.offsetHeight / 2 - hintEl.offsetTop) + 'px';
+      hintEl.classList.remove('show');
+      void hintEl.offsetWidth;              // restart the animation if it's still showing
+      hintEl.classList.add('show');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(function () { hintEl.classList.remove('show'); }, HINT_MS);
+      var intoLoop = (performance.now() - gifStart) % GIF_LOOP_MS;
+      var wait = gifStart ? Math.max(0, GIF_LOOP_MS - intoLoop) : 0;
+      cancelTimer = setTimeout(function () {
+        if (gif && gif.parentNode) gif.parentNode.removeChild(gif);
+        gif = null;
+        toy.style.visibility = 'visible';
+        glowEl.style.opacity = '';
+        phase = 'idle';
+      }, wait);
+      return;
+    }
+
+    phase = 'moving';
+    if (gif.complete) travel();
+    else gif.onload = travel;
+  }
+
+  // Put everything back so you can test again (also happens when you press C)
+  function reset() {
+    clearTimeout(doneTimer);
+    clearTimeout(swapTimer);
+    clearTimeout(cancelTimer);
+    clearTimeout(hintTimer);
+    hintEl.classList.remove('show');
+    cancelTyping();
+    searchInputEl.placeholder = SEARCH_TEXT_BEFORE;
+    stopAllSounds();
+    glowEl.style.opacity = '';            // glow back to full
+    lurkTimers.forEach(clearTimeout);
+    lurkTimers = [];
+    lurkLayer.style.visibility = '';      // back to hidden (CSS default)
+    stopMouseWalk();
+    restoreTrap();
+    eLayer.style.transform = '';          // e back to its original spot
+    if (editing()) apply();               // ...except in C mode, which shows the shifted spot
+    if (finalToy && finalToy.parentNode) finalToy.parentNode.removeChild(finalToy);
+    finalToy = null;
+    if (gif && gif.parentNode) gif.parentNode.removeChild(gif);
+    gif = null;
+    phase = 'idle';
+    toy.style.visibility = 'visible';
+  }
+
+  // Press on ToyStatic (normal mode only)
+  toy.addEventListener('pointerdown', function (e) {
+    if (editing()) return;
+    startHold();
+    e.preventDefault();
+  });
+
+  // Release can happen anywhere on the page (the static image is hidden by then)
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+
+  // ---- Hover on the wall notes (notesleft / notesright): the note scales up a bit ----
+  var NOTE_HOVER_SCALE = 1.08;   // how much a hovered note grows (1 = no change)
+  var NOTE_HOVER_MS = 150;       // how quickly it grows / shrinks
+  var notes = [
+    { el: document.getElementById('notesleft'),  data: null, w: 0, h: 0, on: false },
+    { el: document.getElementById('notesright'), data: null, w: 0, h: 0, on: false }
+  ];
+  // Read each note's picture once, so we know which pixels are the note (not see-through)
+  // and where its middle is (it grows from there).
+  notes.forEach(function (n) {
+    n.el.style.transition = 'transform ' + NOTE_HOVER_MS + 'ms ease-out';
+    function prep() {
+      try {
+        var w = 400, h = Math.max(1, Math.round(w * n.el.naturalHeight / n.el.naturalWidth));
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        var ctx = c.getContext('2d');
+        ctx.drawImage(n.el, 0, 0, w, h);
+        var d = ctx.getImageData(0, 0, w, h).data;
+        var x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+          if (d[(y * w + x) * 4 + 3] > 40) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x;
+            if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+        if (x1 < 0) return;
+        n.data = d; n.w = w; n.h = h;
+        n.el.style.transformOrigin = (((x0 + x1) / 2) / w * 100) + '% ' + (((y0 + y1) / 2) / h * 100) + '%';
+      } catch (err) {
+        console.warn('Note hover needs the page opened from a web server (the browser blocks reading the picture from a file).', err);
+        if (!document.getElementById('noteWarn')) {
+          var wmsg = document.createElement('div');
+          wmsg.id = 'noteWarn';
+          wmsg.textContent = 'Notes can\u2019t be clicked: the browser blocks reading the pictures when the page is opened as a file. Open it through a local web server instead (click to dismiss).';
+          wmsg.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);max-width:90vw;padding:8px 12px;background:#b71c1c;color:#fff;font:13px/1.3 sans-serif;border-radius:6px;z-index:2000;cursor:pointer;';
+          wmsg.addEventListener('click', function () { wmsg.remove(); });
+          document.body.appendChild(wmsg);
+        }
+      }
+    }
+    if (n.el.complete && n.el.naturalWidth) prep(); else n.el.addEventListener('load', prep);
+  });
+  function noteAt(n, fx, fy) {
+    if (!n.data || fx < 0 || fy < 0 || fx >= 1 || fy >= 1) return false;
+    var x = Math.floor(fx * n.w), y = Math.floor(fy * n.h);
+    return n.data[(y * n.w + x) * 4 + 3] > 40;
+  }
+  function setNoteHover(hit) {
+    notes.forEach(function (n) {
+      var on = n === hit;
+      if (on === n.on) return;
+      n.on = on;
+      n.el.style.transform = on ? 'scale(' + NOTE_HOVER_SCALE + ')' : '';
+    });
+    doodle.style.cursor = hit ? 'pointer' : '';
+  }
+  doodle.addEventListener('pointermove', function (e) {
+    if (editing()) { setNoteHover(null); return; }
+    var r = doodle.getBoundingClientRect();
+    var fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    var hit = null;
+    for (var i = notes.length - 1; i >= 0; i--) { if (noteAt(notes[i], fx, fy)) { hit = notes[i]; break; } }
+    setNoteHover(hit);
+  });
+  doodle.addEventListener('pointerleave', function () { setNoteHover(null); });
+
+  // ---- Click a note: open its 3D model over a purple tint + blur; click a corner to leave ----
+  var NOTE_MODELS = { notesleft: 'paper1.glb', notesright: 'paper2.glb' };
+  var NOTE_TEXT = {
+    notesleft: 'More than <b>4,400 mousetrap patents</b> have been granted in the United States alone, making it the <b>MOST patented invention in history</b>!<br>That\'s a LOT of ways to catch a mouse! \uD83D\uDC2D',
+    notesright: 'Mice are not so cheesy! \uD83E\uDDC0 Despite what cartoons show us, mice don\'t particularly favour cheese. Mice actually prefer foods like peanut butter, seeds, and nuts.'
+  };
+  var viewerCaption = document.getElementById('viewerCaption');
+  var viewer = document.getElementById('viewer');
+  var viewerModel = document.getElementById('viewerModel');
+  function openViewer(note) {
+    setNoteHover(null);
+    playSound(sfx.paper);                            // paper sound when a note is clicked
+    viewerModel.setAttribute('src', NOTE_MODELS[note.el.id]);
+    viewerCaption.innerHTML = NOTE_TEXT[note.el.id];
+    viewerModel.cameraOrbit = 'auto auto auto';     // start from the default view each time
+    viewer.classList.add('open');
+    viewer.setAttribute('aria-hidden', 'false');
+  }
+  function closeViewer() {
+    viewer.classList.remove('open');
+    viewer.setAttribute('aria-hidden', 'true');
+  }
+  doodle.addEventListener('click', function (e) {
+    if (editing() || viewer.classList.contains('open')) return;
+    if (e.target === toy) return;                    // the toy keeps its own press behaviour
+    var r = doodle.getBoundingClientRect();
+    var fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    for (var i = notes.length - 1; i >= 0; i--) {
+      if (noteAt(notes[i], fx, fy)) { openViewer(notes[i]); return; }
+    }
+  });
+  Array.prototype.forEach.call(viewer.querySelectorAll('.corner'), function (c) {
+    c.addEventListener('click', closeViewer);
+  });
+  document.getElementById('viewerClose').addEventListener('click', closeViewer);
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeViewer(); });
+
+  apply();
+})();
+</script>
+
+</body>
+</html>
