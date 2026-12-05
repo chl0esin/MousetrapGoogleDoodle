@@ -81,7 +81,7 @@
     transition: opacity 250ms ease;
   }
 
-  /* hold.png: pops up when the toy is released too early, then fades out.
+  /* hold.PNG: pops up when the toy is released too early, then fades out.
      Position / size is set by HOLD_POS in the script (edit it in C mode, "Hold pic" tab). */
   #holdpic {
     position: absolute;
@@ -378,8 +378,8 @@
     <!-- Glow: sits right behind ToyStatic (placed before it, so it's underneath) -->
     <img id="glow" src="glow.png" alt="" draggable="false">
 
-    <!-- hold.png: popup shown when the toy is released too early -->
-    <img id="holdpic" src="hold.png" alt="" draggable="false">
+    <!-- hold.PNG: popup shown when the toy is released too early -->
+    <img id="holdpic" src="hold.PNG" alt="" draggable="false">
 
     <!-- Not a full-size layer: it has its own position and scale -->
     <img id="toystatic" src="ToyStatic.PNG" alt="" draggable="false">
@@ -425,7 +425,7 @@
 
     <div class="tabs">
       <button id="tabGlow">Glow (behind toy)</button>
-      <button id="tabHold">Hold pic (hold.png)</button>
+      <button id="tabHold">Hold pic (hold.PNG)</button>
       <button id="tabStart">Start (ToyStatic)</button>
       <button id="tabEnd">End (where gif stops)</button>
       <button id="tabWStart">Mouse walk start</button>
@@ -503,20 +503,20 @@
 
   // glow.png: sits right behind ToyStatic, a little higher. Move it in C mode ("Glow" tab) and paste the numbers here.
   var GLOW = { left: 3.36, top: 37.73, width: 18.3 };
-  // hold.png popup: starts the same size and spot as google.PNG (full doodle). Resize / move it in C mode ("Hold pic" tab) and paste the numbers here.
+  // hold.PNG popup: starts the same size and spot as google.PNG (full doodle). Resize / move it in C mode ("Hold pic" tab) and paste the numbers here.
   var HOLD_POS = { left: 15.41, top: 37.49, width: 64.19 };
   var GLOW_FULL = 1;        // glow opacity normally
   var GLOW_DIM = 0.2;       // glow opacity while the toy is held down (very light)
 
   // The toy only launches if it's held at least this long (ms). A shorter press just finishes the gif.
   var HOLD_MS = 2000;
-  var HINT_MS = 2500;       // how long hold.png stays visible before it starts fading
+  var HINT_MS = 2500;       // how long hold.PNG stays visible before it starts fading
   var holdStart = 0;
   var hintTimer = null;
   var cancelTimer = null;
   var glowEl = document.getElementById('glow');
   var hintEl = document.getElementById('holdpic');
-  new Image().src = 'hold.png';
+  new Image().src = 'hold.PNG';
 
   // ---------- Sound effects ----------
   // Each one starts when its action starts and is stopped (with a quick fade) when the action ends.
